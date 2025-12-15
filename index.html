@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Taxi Meter Demo</title>
+  <style>
+    *{ box-sizing:border-box; }
+    :root{
+      --bg1:#0b1220;
+      --bg2:#070b14;
+      --text:#e9eefc;
+      --muted:rgba(233,238,252,.65);
+      --line:rgba(233,238,252,.10);
+      --shadow:0 18px 44px rgba(0,0,0,.45);
+      --radius:18px;
+
+      --ok:#22c55e;
+      --warn:#f59e0b;
+      --danger:#ef4444;
+      --blue:#60a5fa;
+
+      --readyGlow: rgba(34,197,94,.12);
+      --runGlow: rgba(34,197,94,.30);
+      --payGlow: rgba(245,158,11,.22);
+
+      --meterText:#eafff0;
+    }
+
+    body{
+      margin:0;
+      font-family: system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      background:
+        radial-gradient(1000px 600px at 20% 10%, rgba(96,165,250,.18), transparent 55%),
+        radial-gradient(900px 560px at 90% 0%, rgba(34,197,94,.14), transparent 55%),
+        linear-gradient(180deg, var(--bg1), var(--bg2));
+      color:var(--text);
+      min-height:100vh;
+      padding:10px;
+      overflow-x:hidden;
+    }
+
+    .wrap{ max-width:1100px; margin:0 auto; }
+
+    /* ===== 縦画面ロック ===== */
+    #rotateLock{
+      position:fixed; inset:0;
+      background:#05070f;
+      color:#fff;
+      display:none;
+      z-index:9999;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      padding:24px;
+    }
+    #rotateLock .icon{ font-size:56px; margin-bottom:14px; }
+    #rotateLock h2{ margin:0 0 10px; font-size:20px; }
+    #rotateLock p{ margin:0; font-size:14px; opacity:.82; line-height:1.6; }
+    @media (orientation: portrait){ #rotateLock{ display:flex; } }
+
+    /* ===== Layout ===== */
+    .frame{
+      display:grid;
+      grid-template-columns: 1.38fr .62fr;
+      gap:8px;
+      align-items:stretch;
+    }
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      overflow:hidden;
+      position:relative;
+    }
+
+    /* ===== Meter ===== */
+    .meterWrap{
+      padding:10px;
+      display:grid;
+      grid-template-rows: 1fr;
+      min-height: 360px;
+    }
+
+    .meterScreen{
+      background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.18));
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:10px;
+      display:grid;
+      grid-template-columns: 230px 1fr;
+      gap:10px;
+      align-items:stretch;
+      overflow:hidden;
+    }
+
+    .stateBadge{
+      background: rgba(0,0,0,.35);
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:14px 10px;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      align-items:center;
+      gap:10px;
+    }
+    .stateBadge .bigJP{
+      font-size:56px;
+      font-weight:1000;
+      letter-spacing:.08em;
+      line-height:1;
+      opacity:.97;
+    }
+    .stateBadge .small{
+      font-size:12px;
+      color:var(--muted);
+      letter-spacing:.10em;
+    }
+
+    .screen{
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:14px;
+      padding:16px;
+      position:relative;
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+    }
+    .screen.ready{
+      background:
+        radial-gradient(950px 250px at 20% 20%, var(--readyGlow), transparent 62%),
+        linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+    }
+    .screen.run{
+      background:
+        radial-gradient(950px 250px at 20% 20%, var(--runGlow), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      box-shadow: inset 0 0 0 999px rgba(34,197,94,.02);
+    }
+    .screen.pay{
+      background:
+        radial-gradient(950px 250px at 20% 20%, var(--payGlow), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      box-shadow: inset 0 0 0 999px rgba(245,158,11,.02);
+    }
+    .screen::after{
+      content:"";
+      position:absolute;
+      inset:-40px -80px auto auto;
+      width:260px; height:260px;
+      background: radial-gradient(circle at 35% 35%, rgba(96,165,250,.18), transparent 60%);
+      transform: rotate(18deg);
+      opacity:.55;
+      pointer-events:none;
+    }
+
+    .fareWrap{
+      position:relative;
+      z-index:1;
+      margin-top: 6px;
+      margin-bottom: 10px;
+      flex: 1;
+      display:flex;
+      align-items:center;
+      justify-content:flex-end;
+      min-height: 140px;
+    }
+
+    .fareYen{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
+      font-weight:1000;
+      letter-spacing:.02em;
+      color: var(--meterText);
+      text-shadow: 0 0 26px rgba(34,197,94,.22);
+      line-height: 1;
+      white-space: nowrap;
+      font-size: 88px;
+    }
+    .screen.pay .fareYen{ text-shadow: 0 0 26px rgba(245,158,11,.22); }
+
+    .yenUnit{
+      font-size:16px;
+      color: rgba(233,238,252,.78);
+      margin-left:10px;
+      z-index:1;
+    }
+
+    .subinfo{
+      display:flex;
+      gap:10px;
+      align-items:stretch;
+      justify-content:space-between;
+      z-index:1;
+    }
+    .subinfo .box{
+      flex:1;
+      background: rgba(0,0,0,.18);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:12px;
+      padding:12px 10px;
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      min-width:0;
+    }
+    .subinfo .k{
+      font-size:10px;
+      color: var(--muted);
+      letter-spacing:.10em;
+    }
+    .subinfo .v{
+      font-size:20px;
+      font-weight:900;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    /* ===== Right pad（細客見切れ対策：ここが重要） ===== */
+    aside.card{ display:flex; }
+    .sidePad{
+      flex:1;
+      padding:10px;
+      display:flex;         /* ← gridやめてflexに */
+      min-height:0;
+    }
+    .sideButtons{
+      flex:1;
+      height:100%;
+      display:grid;
+      grid-template-rows: repeat(5, minmax(0, 1fr)); /* ← 0入れて縮められる */
+      gap:8px;
+      /* min-height: 360px; ← これが見切れの犯人なので削除 */
+      min-height:0;
+    }
+    .bigSideBtn{
+      min-height:0; /* ← これも重要（ボタンが縮められる） */
+      border-radius:14px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.20);
+      color:rgba(233,238,252,.92);
+      font-weight:1000;
+      letter-spacing:.08em;
+      font-size:18px;
+      cursor:pointer;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      transition: transform .08s ease, filter .2s ease;
+      user-select:none;
+    }
+    .bigSideBtn:hover{ filter: brightness(1.06); }
+    .bigSideBtn:active{ transform: scale(.98); }
+
+    .red{ background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.35); }
+    .blue{ background: rgba(96,165,250,.18); border-color: rgba(96,165,250,.35); }
+    .yellow{ background: rgba(245,158,11,.18); border-color: rgba(245,158,11,.35); }
+    .green{ background: rgba(34,197,94,.16); border-color: rgba(34,197,94,.34); }
+
+    /* ===== Settings ===== */
+    .settings{ margin-top:8px; }
+    details{
+      border:1px solid var(--line);
+      border-radius:16px;
+      background: rgba(0,0,0,.18);
+      overflow:hidden;
+    }
+    summary{
+      cursor:pointer;
+      padding:12px 14px;
+      font-weight:950;
+      letter-spacing:.08em;
+      font-size:12px;
+      list-style:none;
+      user-select:none;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+    }
+    summary::-webkit-details-marker{ display:none; }
+
+    .settingsBody{
+      padding:12px 14px;
+      border-top:1px solid var(--line);
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px 12px;
+    }
+    .field{
+      background: rgba(255,255,255,.03);
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:10px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .field label{
+      font-size:12px;
+      color: var(--muted);
+      white-space:nowrap;
+    }
+    input[type="number"], select, input[type="text"]{
+      width: 190px;
+      max-width: 52vw;
+      background: rgba(0,0,0,.18);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 12px;
+      padding: 9px 10px;
+      outline:none;
+    }
+
+    .btn{
+      appearance:none;
+      border:none;
+      border-radius:14px;
+      padding:12px 14px;
+      font-weight:950;
+      letter-spacing:.02em;
+      color:var(--text);
+      background: rgba(255,255,255,.05);
+      border:1px solid var(--line);
+      cursor:pointer;
+      transition: transform .08s ease, filter .2s ease;
+      user-select:none;
+      white-space:nowrap;
+    }
+    .btn:hover{ filter: brightness(1.06); }
+    .btn:active{ transform: scale(.98); }
+    .btnOk{
+      background: rgba(34,197,94,.14);
+      border:1px solid rgba(34,197,94,.26);
+    }
+    .btnDanger{
+      background: rgba(239,68,68,.14);
+      border:1px solid rgba(239,68,68,.26);
+    }
+
+    .mini{
+      font-size:11px;
+      color: rgba(233,238,252,.62);
+      padding: 10px 14px 14px;
+      line-height:1.6;
+    }
+
+    /* ===== Party Sparkles ===== */
+    .sparkLayer{
+      position: fixed;
+      inset: 0;
+      pointer-events:none;
+      z-index: 9997;
+      overflow:hidden;
+    }
+    .spark{
+      position:absolute;
+      width: 10px;
+      height: 16px;
+      border-radius: 3px;
+      opacity: .95;
+      filter: drop-shadow(0 0 8px rgba(255,255,255,.22));
+      animation: fall 1100ms linear forwards;
+    }
+    @keyframes fall{
+      0% { transform: translate3d(0,-20px,0) rotate(0deg); opacity: 1; }
+      100% { transform: translate3d(var(--dx), 110vh,0) rotate(620deg); opacity: 0; }
+    }
+
+    /* ===== LED（透け＋終わったら即消える用） ===== */
+    .ledToast{
+      position: fixed;
+      inset: 0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      z-index: 9996;
+      pointer-events:none;
+    }
+    .ledPanel{
+      width: min(92vw, 860px);
+      height: 74px;
+      background: rgba(255,255,255,.75);     /* ← 透け */
+      backdrop-filter: blur(10px);           /* ← ガラス感 */
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.35);
+      box-shadow: 0 18px 70px rgba(0,0,0,.35);
+      overflow:hidden;
+      position:relative;
+    }
+    .ledHeader{
+      position:absolute;
+      left: 12px;
+      top: 8px;
+      font-size: 10px;
+      letter-spacing: .14em;
+      color: rgba(17,24,39,.55);
+      font-weight: 900;
+    }
+    .ledTrack{
+      position:absolute;
+      left:0; right:0;
+      top: 0; bottom: 0;
+      opacity:.18;
+      background-image: radial-gradient(rgba(17,24,39,.22) 1px, transparent 1px);
+      background-size: 7px 7px;
+      pointer-events:none;
+    }
+    .ledText{
+      position:absolute;
+      left: 100%;
+      top: 50%;
+      transform: translateY(-50%);
+      white-space:nowrap;
+      font-weight:1000;
+      letter-spacing:.18em;
+      color: #111827;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
+      font-size: 28px;
+      animation: ledMarquee 7.6s linear forwards; /* ← 適度にゆっくり */
+    }
+    @keyframes ledMarquee{
+      from { left: 100%; }
+      to   { left: -150%; }
+    }
+
+    /* ===== Receipt Modal ===== */
+    .modalBack{
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.55);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      z-index: 10000;
+      padding: 14px;
+    }
+    .modal{
+      width: min(720px, 96vw);
+      background: rgba(10,14,24,.92);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 18px;
+      box-shadow: 0 24px 90px rgba(0,0,0,.55);
+      overflow:hidden;
+    }
+    .modalHead{
+      padding: 14px 16px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap: 10px;
+      border-bottom:1px solid rgba(255,255,255,.12);
+    }
+    .modalHead h3{
+      margin:0;
+      font-size:14px;
+      letter-spacing:.10em;
+      font-weight:1000;
+    }
+    .modalBody{
+      padding: 14px 16px 16px;
+      max-height: min(70vh, 520px);
+      overflow:auto;
+    }
+    .receiptTop{
+      display:flex;
+      justify-content:space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      color: rgba(233,238,252,.85);
+      font-size: 12px;
+    }
+    .receiptList{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .rcItem{
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(255,255,255,.03);
+    }
+    .rcRow{
+      display:flex;
+      justify-content:space-between;
+      align-items:flex-end;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .rcBig{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
+      font-size: 22px;
+      font-weight: 1000;
+      letter-spacing:.02em;
+    }
+    .rcMeta{
+      color: rgba(233,238,252,.70);
+      font-size: 12px;
+      line-height:1.6;
+      margin-top: 6px;
+      white-space: pre-wrap;
+    }
+
+    /* ===== 横画面最適化 ===== */
+    @media (max-width: 980px) and (orientation: landscape){
+      body{ padding: 8px; }
+      .frame{ grid-template-columns: 1.42fr .58fr; gap:8px; }
+      .meterScreen{ grid-template-columns: 210px 1fr; }
+      .stateBadge .bigJP{ font-size:48px; }
+      .fareWrap{ min-height: 120px; }
+      .fareYen{ font-size: 76px; }
+      .sideButtons{ gap:8px; }
+      .bigSideBtn{ font-size:16px; }
+      .settingsBody{ grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="rotateLock">
+    <div>
+      <div class="icon">📱↔️</div>
+      <h2>横向きで使ってや</h2>
+      <p>このメーターは <strong>スマホ横画面専用</strong> やで</p>
+    </div>
+  </div>
+
+  <div class="sparkLayer" id="sparkLayer"></div>
+
+  <!-- 細客LED：中央に出す -->
+  <div class="ledToast" id="ledToast" aria-hidden="true">
+    <div class="ledPanel">
+      <div class="ledTrack"></div>
+      <div class="ledHeader">LED SIGN</div>
+      <div id="ledTextHost"></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="frame">
+
+      <!-- Left -->
+      <section class="card">
+        <div class="meterWrap">
+          <div class="meterScreen">
+            <div class="stateBadge">
+              <div class="bigJP" id="stateJP">空車</div>
+              <div class="small" id="stateSub">READY</div>
+            </div>
+
+            <div class="screen ready" id="screen">
+              <div class="fareWrap" id="fareWrap">
+                <div class="fareYen" id="fareYen">¥0</div>
+                <div class="yenUnit">円</div>
+              </div>
+
+              <div class="subinfo">
+                <div class="box">
+                  <div class="k">経過時間</div>
+                  <div class="v mono" id="timeMin">0:00</div>
+                </div>
+                <div class="box">
+                  <div class="k">加算回数</div>
+                  <div class="v mono" id="addCount">0</div>
+                </div>
+                <div class="box">
+                  <div class="k">状態</div>
+                  <div class="v" id="runState">停止</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- Right -->
+      <aside class="card">
+        <div class="sidePad">
+          <div class="sideButtons">
+            <button class="bigSideBtn red" id="btnKuSha">空車</button>
+            <button class="bigSideBtn blue" id="btnJisSha">実車</button>
+            <button class="bigSideBtn yellow" id="btnPay">支払</button>
+            <button class="bigSideBtn green" id="btnFutokyaku">太客</button>
+            <button class="bigSideBtn green" id="btnHosokyaku">細客</button>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- 設定 -->
+    <div class="settings">
+      <details>
+        <summary>
+          <span>操作・設定（スクロールして開く）</span>
+          <span style="opacity:.7; font-size:11px;">ここに全部集約</span>
+        </summary>
+
+        <div class="settingsBody">
+          <div class="field">
+            <label>全画面</label>
+            <button class="btn" id="fsBtn">⛶ 全画面</button>
+          </div>
+
+          <div class="field">
+            <label>計測ステータス表示</label>
+            <select id="showStatus">
+              <option value="1" selected>表示する</option>
+              <option value="0">表示しない</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>待機加算（秒）</label>
+            <input id="waitSec" type="number" min="1" step="1" value="30">
+          </div>
+
+          <div class="field">
+            <label>加算額（円）</label>
+            <input id="addFare" type="number" min="0" step="10" value="100">
+          </div>
+
+          <div class="field">
+            <label>割増（×）</label>
+            <select id="surge">
+              <option value="1.0" selected>×1.0</option>
+              <option value="1.2">×1.2</option>
+              <option value="1.3">×1.3</option>
+              <option value="1.5">×1.5</option>
+              <option value="2.0">×2.0</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>初乗り（円）</label>
+            <input id="baseFare" type="number" min="0" step="10" value="0">
+          </div>
+
+          <div class="field">
+            <label>ピッ音</label>
+            <select id="beepOn">
+              <option value="1" selected>ON</option>
+              <option value="0">OFF</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>太客：キラキラ時間（秒）</label>
+            <input id="partySec" type="number" min="1" step="1" value="6">
+          </div>
+
+          <div class="field">
+            <label>細客：LED ON</label>
+            <select id="ledOn">
+              <option value="1" selected>ON</option>
+              <option value="0">OFF</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>細客：LED周期（秒）</label>
+            <input id="ledInterval" type="number" min="3" step="1" value="10">
+          </div>
+
+          <div class="field">
+            <label>細客：LED文言</label>
+            <input id="ledText" type="text" value="早く降りねえかな">
+          </div>
+
+          <div class="field">
+            <label>操作</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+              <button class="btn btnOk" id="startBtn">▶ 実車（開始）</button>
+              <button class="btn" id="pauseBtn">⏸ 一時停止</button>
+              <button class="btn btnDanger" id="resetBtn">↺ リセット</button>
+              <button class="btn" id="copyBtn">📋 コピー</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mini">
+          ※上の画面は「見せる専用」、操作はここに集約。<br>
+          ※金額は桁が増えても自動で縮んで欠けへん仕様。
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- レシート（履歴）モーダル -->
+  <div class="modalBack" id="receiptBack" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="レシート">
+      <div class="modalHead">
+        <h3>RECEIPT / HISTORY</h3>
+        <button class="btn" id="closeReceiptBtn">閉じる</button>
+      </div>
+      <div class="modalBody">
+        <div class="receiptTop">
+          <div id="receiptNow"></div>
+          <div id="receiptCount"></div>
+        </div>
+        <div class="receiptList" id="receiptList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== State =====
+    let running = false;
+    let timer = null;
+    let totalMs = 0;
+    let addCount = 0;
+    let fareBase = 0;      // surge前
+    let waitCarryMs = 0;
+    let taxiState = "kusha"; // kusha | jissha | pay
+
+    // Party
+    let partyTimer = null;
+
+    // LED
+    let ledTimer = null;
+
+    // Receipt
+    const history = [];
+
+    // ===== DOM =====
+    const el = (id) => document.getElementById(id);
+
+    const stateJP = el("stateJP");
+    const stateSub = el("stateSub");
+    const runState = el("runState");
+    const screen = el("screen");
+
+    const fareWrap = el("fareWrap");
+    const fareYen = el("fareYen");
+    const timeMin = el("timeMin");
+    const addCountEl = el("addCount");
+
+    const btnKuSha = el("btnKuSha");
+    const btnJisSha = el("btnJisSha");
+    const btnPay = el("btnPay");
+    const btnFutokyaku = el("btnFutokyaku");
+    const btnHosokyaku = el("btnHosokyaku");
+
+    const sparkLayer = el("sparkLayer");
+
+    // settings
+    const fsBtn = el("fsBtn");
+    const showStatus = el("showStatus");
+    const waitSec = el("waitSec");
+    const addFare = el("addFare");
+    const surgeSel = el("surge");
+    const baseFare = el("baseFare");
+    const beepOn = el("beepOn");
+    const partySec = el("partySec");
+    const ledOn = el("ledOn");
+    const ledInterval = el("ledInterval");
+    const ledText = el("ledText");
+
+    // moved buttons
+    const startBtn = el("startBtn");
+    const pauseBtn = el("pauseBtn");
+    const resetBtn = el("resetBtn");
+    const copyBtn = el("copyBtn");
+
+    // LED DOM
+    const ledToast = el("ledToast");
+    const ledTextHost = el("ledTextHost");
+
+    // Receipt DOM
+    const receiptBack = el("receiptBack");
+    const closeReceiptBtn = el("closeReceiptBtn");
+    const receiptNow = el("receiptNow");
+    const receiptCount = el("receiptCount");
+    const receiptList = el("receiptList");
+
+    // ===== util =====
+    const fmtYen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
+    const fmtTime = (ms) => {
+      const s = Math.floor(ms/1000);
+      const m = Math.floor(s/60);
+      const r = s%60;
+      return `${m}:${String(r).padStart(2,"0")}`;
+    };
+    const nowStr = () => {
+      const d = new Date();
+      const pad = (x)=>String(x).padStart(2,"0");
+      return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+
+    function readRules(){
+      return {
+        waitSec: Math.max(1, Number(waitSec.value || 30)),
+        addFare: Math.max(0, Number(addFare.value || 100)),
+        surge: Number(surgeSel.value || 1.0),
+        baseFare: Math.max(0, Number(baseFare.value || 0)),
+        beep: (beepOn.value === "1"),
+        showStatus: (showStatus.value === "1"),
+        partySec: Math.max(1, Number(partySec.value || 6)),
+        ledOn: (ledOn.value === "1"),
+        ledInterval: Math.max(3, Number(ledInterval.value || 10)),
+        ledText: String(ledText.value || "早く降りねえかな")
+      };
+    }
+
+    function displayFare(){
+      const r = readRules();
+      return fareBase * r.surge;
+    }
+
+    function setScreenState(cls){
+      screen.classList.remove("ready","run","pay");
+      screen.classList.add(cls);
+    }
+
+    function setTaxiState(next){
+      taxiState = next;
+      if(next === "kusha"){
+        stateJP.textContent = "空車";
+        stateSub.textContent = "READY";
+        setScreenState("ready");
+      }else if(next === "jissha"){
+        stateJP.textContent = "賃走";
+        stateSub.textContent = "RUN";
+        setScreenState("run");
+      }else{
+        stateJP.textContent = "支払";
+        stateSub.textContent = "PAY";
+        setScreenState("pay");
+      }
+    }
+
+    // ===== 金額フィット =====
+    function fitFareText(){
+      const maxW = fareWrap.clientWidth - 60;
+      let size = 96;
+      const minSize = 38;
+
+      fareYen.style.fontSize = size + "px";
+      let w = fareYen.scrollWidth;
+
+      while(w > maxW && size > minSize){
+        size -= 2;
+        fareYen.style.fontSize = size + "px";
+        w = fareYen.scrollWidth;
+      }
+    }
+
+    function renderFare(){
+      const val = Math.round(displayFare());
+      fareYen.textContent = fmtYen(val);
+      requestAnimationFrame(fitFareText);
+    }
+
+    function render(){
+      timeMin.textContent = fmtTime(totalMs);
+      addCountEl.textContent = String(addCount);
+
+      if(readRules().showStatus){
+        runState.textContent = running ? "計測中" : "停止";
+      }else{
+        runState.textContent = "";
+      }
+
+      renderFare();
+    }
+
+    // ===== beep (WebAudio) =====
+    let audioCtx = null;
+    function beep(){
+      const r = readRules();
+      if(!r.beep) return;
+
+      if(!audioCtx){
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const t = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = "square";
+      osc.frequency.setValueAtTime(980, t);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.09);
+    }
+
+    // ===== Party sparkles (太客) =====
+    function spawnSparklesBurst(){
+      const colors = ["#60a5fa","#22c55e","#f59e0b","#ef4444","#a78bfa","#fb7185","#34d399","#fbbf24"];
+      const count = 42;
+      for(let i=0;i<count;i++){
+        const s = document.createElement("div");
+        s.className = "spark";
+        const left = Math.random()*100;
+        const delay = Math.random()*120;
+        const sizeW = 6 + Math.random()*10;
+        const sizeH = 10 + Math.random()*14;
+        const dx = ((Math.random()*2-1) * 18).toFixed(1) + "vw";
+
+        s.style.left = left + "vw";
+        s.style.top = (-20 - Math.random()*60) + "px";
+        s.style.width = sizeW + "px";
+        s.style.height = sizeH + "px";
+        s.style.background = colors[Math.floor(Math.random()*colors.length)];
+        s.style.animationDelay = delay + "ms";
+        s.style.setProperty("--dx", dx);
+
+        sparkLayer.appendChild(s);
+        setTimeout(()=> s.remove(), 1400 + delay);
+      }
+    }
+
+    function startParty(seconds){
+      stopParty();
+      const endAt = Date.now() + seconds * 1000;
+      spawnSparklesBurst();
+      partyTimer = setInterval(() => {
+        if(Date.now() >= endAt){ stopParty(); return; }
+        spawnSparklesBurst();
+      }, 600);
+    }
+    function stopParty(){
+      if(partyTimer) clearInterval(partyTimer);
+      partyTimer = null;
+    }
+
+    // ===== LED（終わったら即消える） =====
+    function showLedOnce(text){
+      ledTextHost.innerHTML = "";
+      const t = document.createElement("div");
+      t.className = "ledText";
+      t.textContent = text;
+
+      t.addEventListener("animationend", () => {
+        ledToast.style.display = "none";
+        ledToast.setAttribute("aria-hidden","true");
+      }, { once:true });
+
+      ledTextHost.appendChild(t);
+
+      ledToast.style.display = "flex";
+      ledToast.setAttribute("aria-hidden","false");
+    }
+
+    function scheduleLed(){
+      const r = readRules();
+      if(!r.ledOn) return;
+
+      if(ledTimer) clearInterval(ledTimer);
+      ledTimer = setInterval(() => {
+        const rr = readRules();
+        if(!rr.ledOn) return;
+        showLedOnce(rr.ledText);
+      }, r.ledInterval * 1000);
+    }
+
+    function stopLed(){
+      if(ledTimer) clearInterval(ledTimer);
+      ledTimer = null;
+      ledToast.style.display = "none";
+      ledToast.setAttribute("aria-hidden","true");
+    }
+
+    // ===== Receipt =====
+    function saveHistory(reason){
+      const r = readRules();
+      history.unshift({
+        at: nowStr(),
+        reason,
+        state: taxiState,
+        fare: Math.round(displayFare()),
+        time: fmtTime(totalMs),
+        addCount,
+        rule: `${r.waitSec}秒 +${r.addFare}円 / 割増×${r.surge}`
+      });
+      // 上限（増えすぎ防止）
+      if(history.length > 50) history.length = 50;
+    }
+
+    function renderReceipt(){
+      receiptNow.textContent = `現在：${fmtYen(displayFare())} / ${fmtTime(totalMs)} / 加算${addCount}回`;
+      receiptCount.textContent = `履歴：${history.length}件`;
+
+      receiptList.innerHTML = "";
+      if(history.length === 0){
+        const d = document.createElement("div");
+        d.className = "rcItem";
+        d.textContent = "履歴がまだないで（支払したら残る）";
+        receiptList.appendChild(d);
+        return;
+      }
+
+      for(const h of history){
+        const item = document.createElement("div");
+        item.className = "rcItem";
+
+        item.innerHTML = `
+          <div class="rcRow">
+            <div class="rcBig">${fmtYen(h.fare)}</div>
+            <div style="color:rgba(233,238,252,.70); font-size:12px;">${h.at}</div>
+          </div>
+          <div class="rcMeta">理由: ${h.reason}
+状態: ${h.state}
+時間: ${h.time} / 加算: ${h.addCount}回
+ルール: ${h.rule}</div>
+        `;
+        receiptList.appendChild(item);
+      }
+    }
+
+    function openReceipt(){
+      renderReceipt();
+      receiptBack.style.display = "flex";
+      receiptBack.setAttribute("aria-hidden","false");
+    }
+    function closeReceipt(){
+      receiptBack.style.display = "none";
+      receiptBack.setAttribute("aria-hidden","true");
+    }
+
+    closeReceiptBtn.addEventListener("click", closeReceipt);
+    receiptBack.addEventListener("click", (e)=>{
+      if(e.target === receiptBack) closeReceipt();
+    });
+    window.addEventListener("keydown", (e)=>{
+      if(e.key === "Escape" && receiptBack.style.display === "flex") closeReceipt();
+    });
+
+    // ===== Meter control =====
+    function startMeter(){
+      if(running) return;
+      setTaxiState("jissha");
+      running = true;
+      pauseBtn.textContent = "⏸ 一時停止";
+
+      const r = readRules();
+      if(fareBase === 0 && r.baseFare > 0) fareBase = r.baseFare;
+
+      let last = performance.now();
+      timer = setInterval(() => {
+        const now = performance.now();
+        const dt = now - last;
+        last = now;
+        tick(dt);
+      }, 200);
+
+      render();
+    }
+
+    function stopMeter(){
+      if(!running) return;
+      running = false;
+      if(timer) clearInterval(timer);
+      timer = null;
+      render();
+    }
+
+    function resetAll(){
+      stopMeter();
+      totalMs = 0;
+      addCount = 0;
+      fareBase = 0;
+      waitCarryMs = 0;
+      setTaxiState("kusha");
+      render();
+    }
+
+    function pay(){
+      stopMeter();
+      setTaxiState("pay");
+      saveHistory("支払");
+      openReceipt();
+      render();
+    }
+
+    function tick(dtMs){
+      if(!running) return;
+      const r = readRules();
+
+      totalMs += dtMs;
+
+      waitCarryMs += dtMs;
+      const stepMs = r.waitSec * 1000;
+
+      let added = 0;
+      while(waitCarryMs >= stepMs){
+        waitCarryMs -= stepMs;
+        fareBase += r.addFare;
+        addCount++;
+        added++;
+      }
+
+      if(added > 0) beep();
+      render();
+    }
+
+    // ===== Fullscreen =====
+    async function toggleFullscreen(){
+      try{
+        if(!document.fullscreenElement){
+          await document.documentElement.requestFullscreen?.();
+          fsBtn.textContent = "⛶ 解除";
+          try{ await screen.orientation?.lock?.("landscape"); }catch(e){}
+        }else{
+          await document.exitFullscreen?.();
+          fsBtn.textContent = "⛶ 全画面";
+          try{ await screen.orientation?.unlock?.(); }catch(e){}
+        }
+      }catch(e){
+        alert("全画面にできんかった…（ブラウザ制限の可能性）");
+      }
+    }
+
+    async function copySnapshot(){
+      const r = readRules();
+      const text =
+`Taxi Meter（DEMO）
+状態: ${taxiState}
+運賃: ${fmtYen(displayFare())}
+時間: ${fmtTime(totalMs)}
+加算回数: ${addCount}
+ルール: ${r.waitSec}秒で+${r.addFare}円 / 割増×${r.surge}`;
+      try{
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = "✅ コピー";
+        setTimeout(()=> copyBtn.textContent = "📋 コピー", 1200);
+      }catch(e){
+        alert("コピーできんかった…\n\n" + text);
+      }
+    }
+
+    // ===== Events =====
+    fsBtn.addEventListener("click", toggleFullscreen);
+
+    startBtn.addEventListener("click", () => {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      startMeter();
+    });
+
+    pauseBtn.addEventListener("click", () => {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(running){
+        stopMeter();
+        pauseBtn.textContent = "▶ 再開";
+      }else{
+        startMeter();
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      if(confirm("リセットする？（運賃・時間が0に戻る）")) resetAll();
+    });
+
+    copyBtn.addEventListener("click", () => {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      copySnapshot();
+    });
+
+    // right pad buttons
+    btnKuSha.addEventListener("click", () => resetAll());
+    btnJisSha.addEventListener("click", () => startMeter());
+    btnPay.addEventListener("click", () => pay());
+
+    btnFutokyaku.addEventListener("click", () => {
+      const r = readRules();
+      startParty(r.partySec);
+    });
+
+    btnHosokyaku.addEventListener("click", () => {
+      const r = readRules();
+      if(r.ledOn){
+        showLedOnce(r.ledText);
+        scheduleLed();
+      }else{
+        stopLed();
+      }
+    });
+
+    // settings change -> rerender / LED reschedule
+    function onSettingsChange(){
+      render();
+      const r = readRules();
+      if(!r.ledOn) stopLed();
+      else scheduleLed();
+    }
+    [showStatus, waitSec, addFare, surgeSel, baseFare, beepOn, partySec, ledOn, ledInterval, ledText].forEach(x=>{
+      x.addEventListener("input", onSettingsChange);
+      x.addEventListener("change", onSettingsChange);
+    });
+
+    // resize -> refit fare
+    window.addEventListener("resize", () => {
+      requestAnimationFrame(fitFareText);
+    });
+
+    // ===== Init =====
+    setTaxiState("kusha");
+    render();
+    requestAnimationFrame(fitFareText);
+  </script>
+</body>
+</html>
